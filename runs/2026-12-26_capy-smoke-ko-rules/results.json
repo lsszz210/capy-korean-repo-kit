@@ -1,0 +1,20 @@
+{
+  "run_id": "2026-12-26_capy-smoke-ko-rules",
+  "date_kst": "2026-12-26",
+  "kind": "smoke: kit applied, read-only",
+  "repo": "lsszz210/capy-korean-repo-kit",
+  "branch": "main",
+  "thread_url": "https://capy.ai/thread/jam_01MAPZD5SMZR3DR29ZTX654N0H",
+  "project": "capy-korean-repo-kit",
+  "machine": "Cloud Large (Linux)",
+  "model": "Particle-1 Medium",
+  "duration": "1m 22s",
+  "thread_tokens": 148000,
+  "context_budget_used": "34.1K of 400K (9%)",
+  "expected_violations": 8,
+  "found_violations": 8,
+  "extra_notes_reported": ["커맨드라인 (용어집 미등재)"],
+  "files_modified": 0,
+  "layer_summary_correct": true,
+  "notes": "T0 smoke run. Before/after comparison (T1 baseline without kit, T2 with kit, T3 skill call) is still pending."
+}

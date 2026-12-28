@@ -162,6 +162,49 @@ class ValidateKitTest(unittest.TestCase):
         self.assertEqual(fm["alwaysApply"], "false")
         self.assertIn("문장은 짧게", body)
 
+    def _write_glossary(self) -> Path:
+        glossary = self.root / "glossary.md"
+        glossary.write_text(
+            "# 용어집\n\n"
+            "| 쓰지 않음 | 쓸 말 | 예 |\n"
+            "| --- | --- | --- |\n"
+            "| 리포지토리, 레포 | 저장소 | 저장소를 내려받습니다. |\n"
+            "| 유저 | 사용자 | 사용자가 할 일을 추가합니다. |\n"
+            "| ~해주세요 | ~하세요 / ~합니다 | 확인하세요. |\n",
+            encoding="utf-8",
+        )
+        return glossary
+
+    def test_glossary_detects_one_violation(self) -> None:
+        glossary = self._write_glossary()
+        target = self.root / "doc.md"
+        target.write_text("이 리포지토리는 예제입니다.\n", encoding="utf-8")
+        report, scanned, hits = validate_kit.check_glossary_with_report(glossary, [target])
+        self.assertEqual(scanned, 1)
+        self.assertEqual(hits, 1)
+        self.assertEqual(len(report.warnings), 1)
+        finding = report.warnings[0]
+        self.assertEqual(finding.code, "W300")
+        self.assertEqual(finding.message, "'리포지토리' -> '저장소'")
+        self.assertTrue(finding.where.endswith("doc.md:1"))
+
+    def test_glossary_clean_sentence_has_no_hits(self) -> None:
+        glossary = self._write_glossary()
+        target = self.root / "doc.md"
+        target.write_text("저장소를 내려받은 뒤 확인하세요.\n", encoding="utf-8")
+        report, _scanned, hits = validate_kit.check_glossary_with_report(glossary, [target])
+        self.assertEqual(hits, 0)
+        self.assertEqual(report.warnings, [])
+
+    def test_glossary_scans_example_readme_and_finds_eight(self) -> None:
+        glossary = REPO_ROOT / "examples" / "sample-python-app" / "docs" / "glossary.md"
+        target = REPO_ROOT / "examples" / "sample-python-app" / "README.ko.md"
+        report, scanned, hits = validate_kit.check_glossary_with_report(glossary, [target])
+        self.assertEqual(scanned, 1)
+        self.assertEqual(hits, 8)
+        self.assertEqual(len(report.warnings), 8)
+        self.assertTrue(all(f.code == "W300" for f in report.warnings))
+
     def test_scan_only_skips_structure_checks(self) -> None:
         self.root.joinpath("only.md").write_text("hello\n", encoding="utf-8")
         report, scanned = validate_kit.validate(self.root, scan_only=True)

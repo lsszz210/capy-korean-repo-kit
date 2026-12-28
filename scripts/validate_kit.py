@@ -13,6 +13,7 @@ Matched values are never printed in full; only a masked form is shown.
 
 Usage:
     python3 scripts/validate_kit.py [ROOT] [--json] [--scan-only]
+    python3 scripts/validate_kit.py --glossary GLOSSARY TARGET [TARGET ...]
 
 Exit code 0 when there are no errors (warnings are allowed), 1 otherwise.
 Standard library only.
@@ -312,6 +313,91 @@ def check_docs(root: Path, report: Report) -> None:
         report.add("info", "I003", "LICENSE", "no LICENSE file found")
 
 
+def parse_glossary(glossary: Path) -> list[tuple[str, str]]:
+    """Parse a Markdown glossary table into (banned phrase, preferred word) pairs."""
+    text = glossary.read_text(encoding="utf-8")
+    banned_col = None
+    good_col = None
+    entries: list[tuple[str, str]] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line.startswith("|"):
+            banned_col = None
+            good_col = None
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if banned_col is None:
+            if "쓰지 않음" in cells and "쓸 말" in cells:
+                banned_col = cells.index("쓰지 않음")
+                good_col = cells.index("쓸 말")
+            continue
+        if all(set(c) <= set("-: ") for c in cells):
+            continue
+        if banned_col >= len(cells):
+            continue
+        banned_cell = cells[banned_col]
+        good = cells[good_col] if good_col < len(cells) else ""
+        for part in banned_cell.split(","):
+            phrase = part.strip().lstrip("~").strip()
+            if phrase:
+                entries.append((phrase, good))
+    return entries
+
+
+def _display_path(path: Path) -> str:
+    try:
+        return Path(path).resolve().relative_to(Path.cwd()).as_posix()
+    except ValueError:
+        return Path(path).as_posix()
+
+
+def check_glossary(glossary: Path, targets: list[Path], report: Report) -> tuple[int, int]:
+    """Check targets against banned phrases. Returns (scanned files, hits)."""
+    entries = parse_glossary(glossary)
+    glossary_resolved = glossary.resolve()
+    files: list[Path] = []
+    for target in targets:
+        if target.is_dir():
+            for path in sorted(target.rglob("*.md")):
+                if not path.is_file():
+                    continue
+                rel_parts = path.relative_to(target).parts
+                if any(part in SKIP_DIRS for part in rel_parts):
+                    continue
+                if path.resolve() == glossary_resolved:
+                    continue
+                files.append(path)
+        elif target.is_file():
+            if target.resolve() == glossary_resolved:
+                continue
+            files.append(target)
+    scanned = 0
+    hits = 0
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        scanned += 1
+        display = _display_path(path)
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if not line.strip():
+                continue
+            for phrase, good in entries:
+                if phrase in line:
+                    where = f"{display}:{lineno}"
+                    report.add("warning", "W300", where, f"'{phrase}' -> '{good}'")
+                    hits += 1
+                    break
+    return scanned, hits
+
+
+def check_glossary_with_report(glossary: Path, targets: list[Path]) -> tuple[Report, int, int]:
+    report = Report()
+    scanned, hits = check_glossary(glossary, targets, report)
+    return report, scanned, hits
+
+
 def validate(root: Path, scan_only: bool = False) -> tuple[Report, int]:
     report = Report()
     scanned = scan_secrets(root, report)
@@ -328,7 +414,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("root", nargs="?", default=".", help="repository root (default: current directory)")
     parser.add_argument("--json", action="store_true", help="print a JSON report")
     parser.add_argument("--scan-only", action="store_true", help="only run the secret/PII scan")
+    parser.add_argument(
+        "--glossary",
+        nargs="+",
+        metavar="PATH",
+        help="check targets against a Markdown glossary table (glossary path, then file/folder paths)",
+    )
     args = parser.parse_args(argv)
+
+    if args.glossary:
+        glossary = Path(args.glossary[0])
+        if not glossary.is_file():
+            print(f"error: glossary {glossary} is not a file", file=sys.stderr)
+            return 2
+        report = Report()
+        scanned, hits = check_glossary(glossary, [Path(p) for p in args.glossary[1:]], report)
+        for finding in report.findings:
+            print(f"[{finding.level}] {finding.code} {finding.where}: {finding.message}")
+        print(f"GLOSSARY: scanned {scanned} files, {hits} hits")
+        return 0
 
     root = Path(args.root).resolve()
     if not root.is_dir():

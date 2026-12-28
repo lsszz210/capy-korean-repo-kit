@@ -9,6 +9,7 @@ every thread: a root `AGENTS.md`, glob-scoped `.capy/rules/*.mdc`, repository sk
 
 - License: MIT
 - Checks: `python3 scripts/validate_kit.py .` (0 errors), `python3 -m unittest discover -s tests`
+- Glossary check: `python3 scripts/validate_kit.py --glossary docs/glossary.md .` (reports warnings, exit code 0)
 
 ## Copy into your repository
 

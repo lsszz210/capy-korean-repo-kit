@@ -85,7 +85,7 @@ make validate   # python3 scripts/validate_kit.py .
 make test       # python3 -m unittest discover -s tests -v
 
 # 용어집 검사: "쓰지 않음" 표현이 나오면 warning 으로 보고 (종료 코드 0)
-python3 scripts/validate_kit.py --glossary docs/glossary.md .
+python3 scripts/validate_kit.py --glossary examples/sample-python-app/docs/glossary.md examples/sample-python-app
 ```
 
 `validate_kit.py`가 확인하는 것:

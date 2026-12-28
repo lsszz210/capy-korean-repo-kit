@@ -427,8 +427,28 @@ def main(argv: list[str] | None = None) -> int:
         if not glossary.is_file():
             print(f"error: glossary {glossary} is not a file", file=sys.stderr)
             return 2
+        targets = [Path(p) for p in args.glossary[1:]]
+        if not targets:
+            print("error: --glossary needs at least one target file or folder", file=sys.stderr)
+            return 2
+        missing = [t for t in targets if not t.exists()]
+        if missing:
+            for t in missing:
+                print(f"error: target {t} does not exist", file=sys.stderr)
+            return 2
         report = Report()
-        scanned, hits = check_glossary(glossary, [Path(p) for p in args.glossary[1:]], report)
+        scanned, hits = check_glossary(glossary, targets, report)
+        if args.json:
+            payload = {
+                "glossary": str(glossary),
+                "scanned_files": scanned,
+                "hits": hits,
+                "warnings": len(report.warnings),
+                "findings": [f.__dict__ for f in report.findings],
+                "ok": True,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
         for finding in report.findings:
             print(f"[{finding.level}] {finding.code} {finding.where}: {finding.message}")
         print(f"GLOSSARY: scanned {scanned} files, {hits} hits")
